@@ -3,6 +3,7 @@ package it_service_desk_api.controllers;
 import it_service_desk_api.dtos.users_dtos.requests.NewAdminRequest;
 import it_service_desk_api.dtos.users_dtos.requests.UpdateRoleRequest;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import it_service_desk_api.dtos.users_dtos.responses.UserResponse;
@@ -52,4 +53,11 @@ public class AdminController {
     ) {
         return authService.changeRole(id, request.role(), authentication.getName());
     } // end of changeRole method
+
+    // Deletes another account; see AuthService.deleteUser for what happens to its tickets.
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id, Authentication authentication) {
+        authService.deleteUser(id, authentication.getName());
+        return ResponseEntity.noContent().build();
+    } // end of delete method
 } // end of class body

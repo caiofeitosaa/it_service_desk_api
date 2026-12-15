@@ -96,7 +96,7 @@ async function api(path, { method = 'GET', body, errors = {} } = {}) {
   if (!response.ok) {
     throw new Error(errors[response.status] || ERRORS[response.status] || 'Erro inesperado. Tente novamente.');
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 
 // Handles a form submit: blocks double submits and shows any error as a toast.
@@ -158,6 +158,23 @@ onSubmit($('register-form'), async (data) => {
 });
 
 $('logout').addEventListener('click', logout);
+
+$('edit-name').addEventListener('click', () => {
+  $('name-form').elements.name.value = session.user.name;
+  $('name-dialog').showModal();
+});
+
+// Every role can rename itself; tickets are reloaded so they show the new name.
+onSubmit($('name-form'), async (data) => {
+  const updated = await api('/users/me', { method: 'PUT', body: data });
+  saveSession({ ...session, user: updated });
+  $('user-name').textContent = updated.name;
+  users = users.map((u) => (u.id === updated.id ? updated : u));
+  renderUsers();
+  loadTickets();
+  $('name-dialog').close();
+  toast('Nome atualizado.');
+});
 
 // ---------- Views ----------
 
@@ -341,7 +358,30 @@ function renderUsers() {
     el('td', { textContent: u.name }),
     el('td', { textContent: u.email }),
     el('td', {}, u.id === me.id ? badge('role', u.role) : roleSelect(u)),
+    el('td', {}, u.id === me.id ? null : el('button', {
+      className: 'btn-secondary',
+      type: 'button',
+      textContent: 'Excluir',
+      ariaLabel: `Excluir ${u.name}`,
+      onclick: () => deleteUser(u),
+    })),
   )));
+}
+
+// Accounts that opened tickets are refused by the API (409) so ticket history is kept.
+async function deleteUser(user) {
+  if (!confirm(`Excluir a conta de ${user.name} (${user.email})? Esta ação não pode ser desfeita.`)) return;
+  try {
+    await api(`/admin/users/${user.id}`, {
+      method: 'DELETE',
+      errors: { 409: 'Este usuário abriu chamados e não pode ser excluído.' },
+    });
+    users = users.filter((u) => u.id !== user.id);
+    renderUsers();
+    toast(`${user.name} excluído.`);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
 }
 
 // Changing the selector saves right away; on failure it goes back to the saved role.

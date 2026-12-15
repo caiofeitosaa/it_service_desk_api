@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -136,6 +137,67 @@ class TicketFlowTests {
 		mockMvc.perform(put("/admin/users/" + bossId + "/role").with(as("tech@example.com", "TECHNICIAN"))
 						.contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"ADMIN\"}"))
 				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void adminDeletesUsersWithoutLosingTickets() throws Exception {
+		Long ticketId = openTicket("owner@example.com");
+		mockMvc.perform(put("/tickets/" + ticketId + "/assign").with(as("tech@example.com", "TECHNICIAN")))
+				.andExpect(status().isOk());
+		Long ownerId = usersRepository.findByEmail("owner@example.com").orElseThrow().getId();
+		Long otherId = usersRepository.findByEmail("other@example.com").orElseThrow().getId();
+
+		// Only admins delete, never themselves, and never someone who opened tickets.
+		mockMvc.perform(delete("/admin/users/" + otherId).with(as("tech@example.com", "TECHNICIAN")))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(delete("/admin/users/" + adminId).with(as("admin@example.com", "ADMIN")))
+				.andExpect(status().isBadRequest());
+		mockMvc.perform(delete("/admin/users/" + ownerId).with(as("admin@example.com", "ADMIN")))
+				.andExpect(status().isConflict());
+
+		mockMvc.perform(delete("/admin/users/" + otherId).with(as("admin@example.com", "ADMIN")))
+				.andExpect(status().isNoContent());
+		mockMvc.perform(delete("/admin/users/" + otherId).with(as("admin@example.com", "ADMIN")))
+				.andExpect(status().isNotFound());
+
+		// Deleting the assigned technician unassigns the ticket and puts it back in the queue.
+		mockMvc.perform(delete("/admin/users/" + techId).with(as("admin@example.com", "ADMIN")))
+				.andExpect(status().isNoContent());
+		mockMvc.perform(get("/tickets/" + ticketId).with(as("owner@example.com", "USER")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("OPEN"))
+				.andExpect(jsonPath("$.technicianId").doesNotExist());
+	}
+
+	@Test
+	void everyRoleCanChangeOwnName() throws Exception {
+		Long ticketId = openTicket("owner@example.com");
+
+		for (String[] account : new String[][]{
+				{"owner@example.com", "USER"}, {"tech@example.com", "TECHNICIAN"}, {"admin@example.com", "ADMIN"}}) {
+			mockMvc.perform(put("/users/me").with(as(account[0], account[1]))
+							.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"  Renamed " + account[1] + "  \"}"))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.email").value(account[0]))
+					.andExpect(jsonPath("$.name").value("Renamed " + account[1]));
+		}
+
+		mockMvc.perform(get("/tickets/" + ticketId).with(as("owner@example.com", "USER")))
+				.andExpect(jsonPath("$.requesterName").value("Renamed USER"));
+		mockMvc.perform(put("/users/me").with(as("owner@example.com", "USER"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"   \"}"))
+				.andExpect(status().isBadRequest());
+		mockMvc.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Anon\"}"))
+				.andExpect(status().isUnauthorized());
+	}
+
+	private Long openTicket(String email) throws Exception {
+		String body = mockMvc.perform(post("/tickets").with(as(email, "USER"))
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"title\":\"Printer\",\"description\":\"Jammed\",\"priority\":\"LOW\"}"))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+		return ((Number) JsonPath.read(body, "$.id")).longValue();
 	}
 
 	private Long save(String email, Roles role) {

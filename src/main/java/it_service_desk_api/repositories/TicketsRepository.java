@@ -10,4 +10,8 @@ public interface TicketsRepository extends JpaRepository <Tickets, Long> {
     // Lets regular users see only the tickets they opened.
     List<Tickets> findByRequesterId(Long requesterId);
 
+    boolean existsByRequesterId(Long requesterId);
+
+    List<Tickets> findByTechnicianId(Long technicianId);
+
 } // end of interface body

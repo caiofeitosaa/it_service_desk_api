@@ -13,6 +13,7 @@
     <div id="session" class="session" hidden>
       <span id="user-name"></span>
       <span id="user-role" class="badge"></span>
+      <button id="edit-name" class="btn-ghost" type="button">Alterar nome</button>
       <button id="logout" class="btn-ghost" type="button">Sair</button>
     </div>
   </header>
@@ -116,7 +117,7 @@
 
         <div class="card table-wrap">
           <table>
-            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th></tr></thead>
+            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Ações</th></tr></thead>
             <tbody id="user-rows"></tbody>
           </table>
         </div>
@@ -144,6 +145,19 @@
       <div class="dialog-footer">
         <button class="btn-secondary" type="button" data-close>Cancelar</button>
         <button class="btn-primary" type="submit">Abrir chamado</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="name-dialog" aria-labelledby="name-dialog-title">
+    <form id="name-form">
+      <h2 id="name-dialog-title">Alterar nome</h2>
+      <label>Nome
+        <input name="name" required maxlength="255" autocomplete="name">
+      </label>
+      <div class="dialog-footer">
+        <button class="btn-secondary" type="button" data-close>Cancelar</button>
+        <button class="btn-primary" type="submit">Salvar</button>
       </div>
     </form>
   </dialog>
