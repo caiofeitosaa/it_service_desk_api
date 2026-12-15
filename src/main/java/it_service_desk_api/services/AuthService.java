@@ -1,6 +1,7 @@
 package it_service_desk_api.services;
 
 import it_service_desk_api.dtos.users_dtos.requests.LoginRequest;
+import it_service_desk_api.dtos.users_dtos.requests.NewAdminRequest;
 import it_service_desk_api.dtos.users_dtos.requests.NewUserRequest;
 import it_service_desk_api.dtos.users_dtos.responses.AuthResponse;
 import it_service_desk_api.dtos.users_dtos.responses.UserResponse;
@@ -54,9 +55,18 @@ public class AuthService {
 
     // Public registration always assigns USER and persists only the BCrypt hash.
     public UserResponse register(NewUserRequest request) {
-        String email = normalizeEmail(request.email());
+        return createUser(request.name(), request.email(), request.password(), Roles.USER);
+    } // end of register method
 
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_PASSWORD_BYTES) {
+    // Admin-only path: same checks as public registration, but the admin chooses the role.
+    public UserResponse registerWithRole(NewAdminRequest request) {
+        return createUser(request.name(), request.email(), request.password(), request.role());
+    } // end of registerWithRole method
+
+    private UserResponse createUser(String name, String rawEmail, String password, Roles role) {
+        String email = normalizeEmail(rawEmail);
+
+        if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_PASSWORD_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must not exceed 72 UTF-8 bytes");
         }
 
@@ -64,20 +74,15 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already registered");
         }
 
-        Users user = new Users(
-                request.name().trim(),
-                email,
-                passwordEncoder.encode(request.password()),
-                Roles.USER
-        );
+        Users user = new Users(name.trim(), email, passwordEncoder.encode(password), role);
 
         try {
             return UserResponse.response(usersRepository.save(user));
         } catch (DataIntegrityViolationException exception) {
-            // A restrição UNIQUE do banco também impede duplicidade em cadastros simultâneos.
+            // The database UNIQUE constraint also blocks duplicates from simultaneous requests.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already registered", exception);
         }
-    } // end of register method
+    } // end of createUser method
 
     // Login validates the credentials, then issues a signed token with the user's role.
     public AuthResponse login(LoginRequest request) {

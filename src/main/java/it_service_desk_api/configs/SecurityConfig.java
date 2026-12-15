@@ -90,6 +90,7 @@ public class SecurityConfig {
     } // end of jwtDecoder method
 
     // Stateless API requests use bearer tokens; only registration and login are public.
+    // /admin is ADMIN-only, and ticket assignment/status changes need TECHNICIAN or ADMIN.
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
@@ -106,6 +107,11 @@ public class SecurityConfig {
                 ))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
+                        // The static frontend must load before the user has a token.
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app.js", "/styles.css").permitAll()
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/tickets/*/assign", "/tickets/*/status")
+                                .hasAnyRole("TECHNICIAN", "ADMIN")
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(resourceServer -> resourceServer

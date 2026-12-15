@@ -1,0 +1,190 @@
+/* Neutral palette with one blue accent; color is reserved for status, priority and role badges. */
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --danger: #dc2626;
+  --radius: 10px;
+  --shadow: 0 1px 3px rgba(0, 0, 0, .06), 0 1px 2px rgba(0, 0, 0, .04);
+}
+
+* { box-sizing: border-box; }
+
+/* Elements below set their own display, so [hidden] must win explicitly. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* ---------- Layout ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.brand { font-size: 1.1rem; }
+.session { display: flex; align-items: center; gap: 10px; }
+
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+.auth-card { max-width: 400px; margin: 48px auto; }
+
+.grid { display: grid; grid-template-columns: 320px 1fr; gap: 20px; align-items: start; }
+
+h2 { margin: 0 0 12px; font-size: 1.2rem; }
+h3 { margin: 20px 0 8px; font-size: .95rem; }
+
+/* ---------- Forms ---------- */
+form { display: grid; gap: 14px; }
+label { display: grid; gap: 6px; font-size: .9rem; font-weight: 500; }
+small { color: var(--muted); font-weight: 400; }
+
+input, select, textarea {
+  width: 100%;
+  padding: 9px 12px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+textarea { min-height: 120px; resize: vertical; }
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid transparent;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .2);
+}
+
+/* ---------- Buttons ---------- */
+button {
+  padding: 9px 16px;
+  font: inherit;
+  font-weight: 500;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button:disabled { opacity: .6; cursor: wait; }
+
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-secondary { background: #fff; border-color: var(--border); color: var(--text); }
+.btn-secondary:hover { background: var(--bg); }
+.btn-ghost { background: none; color: var(--muted); }
+.btn-ghost:hover { background: var(--bg); color: var(--text); }
+
+.tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+.tab {
+  margin-bottom: -1px;
+  padding: 10px 14px;
+  background: none;
+  color: var(--muted);
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+/* ---------- Ticket list ---------- */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.toolbar input { flex: 1 1 220px; width: auto; }
+.toolbar select { width: auto; }
+
+.table-wrap { padding: 0; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { font-size: .8rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+tbody tr:last-child td { border-bottom: none; }
+.clickable tr { cursor: pointer; }
+.clickable tr:hover { background: #f9fafb; }
+
+.link { padding: 0; background: none; border: none; color: var(--text); font-weight: 600; text-align: left; white-space: normal; }
+.empty { margin: 0; padding: 32px; text-align: center; color: var(--muted); }
+
+/* ---------- Badges ---------- */
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  font-size: .8rem;
+  font-weight: 600;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #374151;
+}
+.status-open { background: #dbeafe; color: #1e40af; }
+.status-in_progress { background: #fef3c7; color: #92400e; }
+.status-closed { background: #dcfce7; color: #166534; }
+.priority-low { background: #f3f4f6; color: #4b5563; }
+.priority-medium { background: #e0f2fe; color: #075985; }
+.priority-high { background: #ffedd5; color: #9a3412; }
+.priority-critical { background: #fee2e2; color: #991b1b; }
+.role-admin { background: #ede9fe; color: #5b21b6; }
+.role-technician { background: #e0f2fe; color: #075985; }
+
+/* ---------- Dialogs ---------- */
+dialog {
+  width: min(560px, calc(100vw - 32px));
+  padding: 24px;
+  border: none;
+  border-radius: var(--radius);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .2);
+}
+dialog::backdrop { background: rgba(17, 24, 39, .45); }
+.dialog-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+.badges { display: flex; gap: 8px; margin-bottom: 12px; }
+.description { margin: 0 0 16px; padding: 12px; white-space: pre-wrap; background: var(--bg); border-radius: 8px; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+.actions { display: grid; gap: 10px; }
+.inline { display: flex; gap: 8px; }
+.inline select { flex: 1; }
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  max-width: calc(100vw - 32px);
+  padding: 10px 18px;
+  color: #fff;
+  background: #111827;
+  border-radius: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 20px);
+  transition: opacity .2s, transform .2s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.error { background: var(--danger); }
+
+/* ---------- Small screens ---------- */
+@media (max-width: 720px) {
+  .topbar { padding: 12px 16px; }
+  .grid { grid-template-columns: 1fr; }
+  .hide-mobile { display: none; }
+  #user-name { display: none; }
+}

@@ -1,0 +1,41 @@
+package it_service_desk_api.controllers;
+
+import it_service_desk_api.dtos.users_dtos.requests.NewAdminRequest;
+import it_service_desk_api.dtos.users_dtos.responses.UserResponse;
+import it_service_desk_api.repositories.UsersRepository;
+import it_service_desk_api.services.AuthService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+// Every /admin route requires the ADMIN role (enforced in SecurityConfig).
+@RestController
+@RequestMapping("/admin/users")
+public class AdminController {
+
+    private final AuthService authService;
+    private final UsersRepository usersRepository;
+
+    public AdminController(AuthService authService, UsersRepository usersRepository) {
+        this.authService = authService;
+        this.usersRepository = usersRepository;
+    } // end of constructor
+
+    // Creates a user with any role, which is the only way to create technicians and admins.
+    @PostMapping
+    public ResponseEntity<UserResponse> create(@Valid @RequestBody NewAdminRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.registerWithRole(request));
+    } // end of create method
+
+    @GetMapping
+    public List<UserResponse> list() {
+        return usersRepository.findAll().stream().map(UserResponse::response).toList();
+    } // end of list method
+} // end of class body

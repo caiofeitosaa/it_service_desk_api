@@ -6,6 +6,7 @@ import it_service_desk_api.entities.enums.TicketStatus;
 
 import java.time.LocalDateTime;
 
+// Names are included so clients can show who opened and who handles a ticket without extra lookups.
 public record TicketResponse (
         Long id,
         String title,
@@ -13,7 +14,9 @@ public record TicketResponse (
         TicketPriority priority,
         TicketStatus status,
         Long requesterId,
+        String requesterName,
         Long technicianId,
+        String technicianName,
         LocalDateTime createdDateTime,
         LocalDateTime closedDateTime
 ) {
@@ -25,7 +28,9 @@ public record TicketResponse (
                 ticket.getPriority(),
                 ticket.getStatus(),
                 ticket.getRequester().getId(),
+                ticket.getRequester().getName(),
                 ticket.getTechnician() != null ? ticket.getTechnician().getId() : null,
+                ticket.getTechnician() != null ? ticket.getTechnician().getName() : null,
                 ticket.getCreatedDateTime(),
                 ticket.getClosedDateTime()
         );

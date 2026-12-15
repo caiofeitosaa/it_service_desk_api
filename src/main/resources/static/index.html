@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IT Service Desk</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <strong class="brand">IT Service Desk</strong>
+    <div id="session" class="session" hidden>
+      <span id="user-name"></span>
+      <span id="user-role" class="badge"></span>
+      <button id="logout" class="btn-ghost" type="button">Sair</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Login and self-registration (always creates a USER account) -->
+    <section id="auth-view" class="card auth-card">
+      <div class="tabs">
+        <button class="tab active" type="button" data-auth-tab="login">Entrar</button>
+        <button class="tab" type="button" data-auth-tab="register">Criar conta</button>
+      </div>
+
+      <form id="login-form">
+        <label>E-mail
+          <input name="email" type="email" required autocomplete="email">
+        </label>
+        <label>Senha
+          <input name="password" type="password" required maxlength="72" autocomplete="current-password">
+        </label>
+        <button class="btn-primary" type="submit">Entrar</button>
+      </form>
+
+      <form id="register-form" hidden>
+        <label>Nome
+          <input name="name" required autocomplete="name">
+        </label>
+        <label>E-mail
+          <input name="email" type="email" required autocomplete="email">
+        </label>
+        <label>Senha
+          <input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
+          <small>Entre 8 e 72 caracteres.</small>
+        </label>
+        <button class="btn-primary" type="submit">Criar conta</button>
+      </form>
+    </section>
+
+    <!-- Main area, shown after login -->
+    <section id="app-view" hidden>
+      <nav class="tabs">
+        <button class="tab active" type="button" data-view="tickets">Chamados</button>
+        <button class="tab" type="button" data-view="users" id="users-tab" hidden>Usuários</button>
+      </nav>
+
+      <div id="tickets-view">
+        <div class="toolbar">
+          <input id="search" type="search" placeholder="Buscar por título…" aria-label="Buscar por título">
+          <select id="status-filter" aria-label="Filtrar por status">
+            <option value="ACTIVE">Ativos</option>
+            <option value="OPEN">Abertos</option>
+            <option value="IN_PROGRESS">Em andamento</option>
+            <option value="CLOSED">Fechados</option>
+            <option value="ALL">Todos</option>
+          </select>
+          <button id="refresh" class="btn-secondary" type="button">Atualizar</button>
+          <button id="new-ticket" class="btn-primary" type="button">+ Novo chamado</button>
+        </div>
+
+        <div class="card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="hide-mobile">#</th>
+                <th>Título</th>
+                <th>Prioridade</th>
+                <th>Status</th>
+                <th class="hide-mobile">Solicitante</th>
+                <th>Técnico</th>
+                <th class="hide-mobile">Aberto em</th>
+              </tr>
+            </thead>
+            <tbody id="ticket-rows" class="clickable"></tbody>
+          </table>
+          <p id="tickets-empty" class="empty">Carregando…</p>
+        </div>
+      </div>
+
+      <!-- Admin only: create technicians/admins and see every account -->
+      <div id="users-view" class="grid" hidden>
+        <form id="user-form" class="card">
+          <h2>Novo usuário</h2>
+          <label>Nome
+            <input name="name" required>
+          </label>
+          <label>E-mail
+            <input name="email" type="email" required>
+          </label>
+          <label>Senha inicial
+            <input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
+            <small>Entre 8 e 72 caracteres.</small>
+          </label>
+          <label>Perfil
+            <select name="role">
+              <option value="TECHNICIAN">Técnico</option>
+              <option value="ADMIN">Administrador</option>
+              <option value="USER">Usuário</option>
+            </select>
+          </label>
+          <button class="btn-primary" type="submit">Criar usuário</button>
+        </form>
+
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th></tr></thead>
+            <tbody id="user-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="ticket-dialog" aria-labelledby="ticket-dialog-title">
+    <form id="ticket-form">
+      <h2 id="ticket-dialog-title">Novo chamado</h2>
+      <label>Título
+        <input name="title" required maxlength="255" placeholder="Ex.: Impressora do 2º andar não imprime">
+      </label>
+      <label>Descrição
+        <textarea name="description" required maxlength="255" placeholder="O que aconteceu? Desde quando?"></textarea>
+      </label>
+      <label>Prioridade
+        <select name="priority">
+          <option value="LOW">Baixa</option>
+          <option value="MEDIUM" selected>Média</option>
+          <option value="HIGH">Alta</option>
+          <option value="CRITICAL">Crítica</option>
+        </select>
+      </label>
+      <div class="dialog-footer">
+        <button class="btn-secondary" type="button" data-close>Cancelar</button>
+        <button class="btn-primary" type="submit">Abrir chamado</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="detail-dialog" aria-labelledby="detail-title">
+    <div id="detail"></div>
+    <div class="dialog-footer">
+      <button class="btn-secondary" type="button" data-close>Fechar</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
