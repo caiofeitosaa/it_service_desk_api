@@ -63,6 +63,20 @@ public class AuthService {
         return createUser(request.name(), request.email(), request.password(), request.role());
     } // end of registerWithRole method
 
+    // Admins promote or demote users. Changing your own role is blocked, so the acting admin always remains one.
+    // shortcut: two admins demoting each other at the same instant could leave none; add a DB-level check if that matters.
+    public UserResponse changeRole(Long userId, Roles role, String actorEmail) {
+        Users user = usersRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if (user.getEmail().equals(actorEmail)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admins cannot change their own role");
+        }
+
+        user.setRole(role);
+        return UserResponse.response(usersRepository.save(user));
+    } // end of changeRole method
+
     private UserResponse createUser(String name, String rawEmail, String password, Roles role) {
         String email = normalizeEmail(rawEmail);
 

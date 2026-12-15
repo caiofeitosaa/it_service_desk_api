@@ -334,12 +334,37 @@ async function loadUsers() {
   }
 }
 
+// Other accounts get a role selector; your own role is shown read-only (the API blocks changing it).
 function renderUsers() {
+  const me = session.user;
   $('user-rows').replaceChildren(...users.map((u) => el('tr', {},
     el('td', { textContent: u.name }),
     el('td', { textContent: u.email }),
-    el('td', {}, badge('role', u.role)),
+    el('td', {}, u.id === me.id ? badge('role', u.role) : roleSelect(u)),
   )));
+}
+
+// Changing the selector saves right away; on failure it goes back to the saved role.
+function roleSelect(user) {
+  const select = el('select', { ariaLabel: `Perfil de ${user.name}` },
+    ...Object.entries(LABELS.role).map(([value, label]) =>
+      el('option', { value, textContent: label, selected: value === user.role })));
+
+  select.addEventListener('change', async () => {
+    select.disabled = true;
+    try {
+      const updated = await api(`/admin/users/${user.id}/role`, { method: 'PUT', body: { role: select.value } });
+      users = users.map((u) => (u.id === updated.id ? updated : u));
+      user = updated;
+      toast(`${updated.name} agora é ${LABELS.role[updated.role]}.`);
+    } catch (error) {
+      select.value = user.role;
+      toast(error.message, 'error');
+    } finally {
+      select.disabled = false;
+    }
+  });
+  return select;
 }
 
 onSubmit($('user-form'), async (data) => {

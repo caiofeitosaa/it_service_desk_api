@@ -20,14 +20,19 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
@@ -92,13 +97,18 @@ public class SecurityConfig {
     // Stateless API requests use bearer tokens; only registration and login are public.
     // /admin is ADMIN-only, and ticket assignment/status changes need TECHNICIAN or ADMIN.
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
-        authoritiesConverter.setAuthoritiesClaimName("role");
-        authoritiesConverter.setAuthorityPrefix("ROLE_");
-
-        JwtAuthenticationConverter authenticationConverter = new JwtAuthenticationConverter();
-        authenticationConverter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, UsersRepository usersRepository) throws Exception {
+        // The role is read from the database on every request, not from the token,
+        // so promotions and demotions take effect immediately instead of when the token expires.
+        Converter<Jwt, AbstractAuthenticationToken> authenticationConverter = jwt -> {
+            Users user = usersRepository.findByEmail(jwt.getSubject())
+                    .orElseThrow(() -> new BadCredentialsException("User no longer exists"));
+            return new JwtAuthenticationToken(
+                    jwt,
+                    List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())),
+                    user.getEmail()
+            );
+        };
 
         http
                 .csrf(csrf -> csrf.disable())

@@ -1,6 +1,10 @@
 package it_service_desk_api.controllers;
 
 import it_service_desk_api.dtos.users_dtos.requests.NewAdminRequest;
+import it_service_desk_api.dtos.users_dtos.requests.UpdateRoleRequest;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import it_service_desk_api.dtos.users_dtos.responses.UserResponse;
 import it_service_desk_api.repositories.UsersRepository;
 import it_service_desk_api.services.AuthService;
@@ -38,4 +42,14 @@ public class AdminController {
     public List<UserResponse> list() {
         return usersRepository.findAll().stream().map(UserResponse::response).toList();
     } // end of list method
+
+    // Promotes or demotes an existing account, for example turning a USER into a TECHNICIAN.
+    @PutMapping("/{id}/role")
+    public UserResponse changeRole(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateRoleRequest request,
+            Authentication authentication
+    ) {
+        return authService.changeRole(id, request.role(), authentication.getName());
+    } // end of changeRole method
 } // end of class body

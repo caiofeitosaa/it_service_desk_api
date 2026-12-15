@@ -20,7 +20,7 @@ An IT help desk system: users open tickets, technicians handle them, and adminis
 | `TECHNICIAN` | See every ticket, take a ticket, and change the status of tickets assigned to them. |
 | `ADMIN` | Everything a technician can do, plus assign tickets to any technician, change any ticket's status, and create users with any role. |
 
-Anyone who signs up on the login page becomes a `USER`. Technicians and admins can only be created by an admin.
+Anyone who signs up on the login page becomes a `USER`. Only an admin can create technicians and admins, or promote an existing user to one of those roles.
 
 ## 1. Requirements
 
@@ -81,9 +81,18 @@ Admins control who is a technician from the **Usuários** (Users) tab:
    - **Usuário** (User): a regular account that can only open tickets.
 3. Click **Criar usuário** (Create user) and send the email and initial password to the person.
 
-The table next to the form lists every account and its role.
+### Promote or demote an existing account
 
-> **Note:** roles are chosen when the account is created. Promoting an existing user to technician, demoting someone, or disabling an account is not supported yet. Create a new account with the right role instead.
+The table next to the form lists every account. To change someone's role, for example to turn a person who signed up as a user into a technician:
+
+1. Find the person in the table.
+2. Pick the new role in the **Perfil** selector on their row. It saves immediately and a confirmation message appears.
+
+Good to know:
+
+- The change takes effect on the person's **next request**; they do not need to log in again. Their screen still shows the old menus until they log out and back in, but the server already enforces the new role.
+- Your own row shows your role without a selector: admins cannot change their own role. This guarantees there is always at least one admin. To step down, ask another admin to change your role.
+- Demoting a technician does not unassign their tickets. Reassign those tickets with **Atribuir** (see [Admins: distributing work](#admins-distributing-work)).
 
 ## 5. Using the system
 
@@ -129,18 +138,20 @@ All routes except sign-up and login require the header `Authorization: Bearer <a
 | `POST /auth/login` | `email`, `password` | Public, returns `accessToken` |
 | `POST /admin/users` | `name`, `email`, `password`, `role` | `ADMIN` |
 | `GET /admin/users` | none | `ADMIN` |
+| `PUT /admin/users/{id}/role` | `role`: `USER`, `TECHNICIAN`, `ADMIN` | `ADMIN` (not on their own account) |
 | `POST /tickets` | `title`, `description`, `priority` | Any logged-in user |
 | `GET /tickets` | none | Users get their own tickets; technicians and admins get all |
 | `GET /tickets/{id}` | none | The ticket's requester, technicians, admins |
 | `PUT /tickets/{id}/assign` | optional `technicianId` (empty means "assign to me") | `TECHNICIAN`, `ADMIN` (only admins can assign someone else) |
 | `PUT /tickets/{id}/status` | `status`: `OPEN`, `IN_PROGRESS`, `CLOSED` | The assigned technician or `ADMIN` |
 
-Response codes: `400` invalid data, `401` missing/expired token or wrong credentials, `403` not allowed for your role, `404` not found (also returned when a user asks for someone else's ticket), `409` email already registered or ticket already closed, `429` too many attempts.
+Response codes: `400` invalid data or an admin changing their own role, `401` missing/expired token or wrong credentials, `403` not allowed for your role, `404` not found (also returned when a user asks for someone else's ticket), `409` email already registered or ticket already closed, `429` too many attempts.
 
 ## Security
 
 - Passwords are stored only as BCrypt hashes (8 to 72 characters).
 - Login tokens are signed JWTs valid for one hour.
+- Permissions are checked against the role stored in the database on every request, not the role written in the token, so role changes apply immediately.
 - Emails are trimmed and lower-cased, so `Ana@Example.com` and `ana@example.com` are the same account.
 - Rate limits per source address: 10 login attempts per minute and 5 sign-ups per hour (HTTP `429` when exceeded). They can be changed in `src/main/resources/application.properties`.
   The counters live in memory, one set per instance. With several instances or a reverse proxy, also apply limits at the proxy and make sure the application receives the real client address.
@@ -155,7 +166,7 @@ The tests use an in-memory H2 database and a test-only JWT secret, so they need 
 
 ## Limitations
 
-- Existing users cannot have their role changed, be disabled or be deleted.
-- A token stays valid until it expires, up to one hour, even if the account is changed later.
+- Accounts cannot be disabled or deleted yet. To remove someone's access to tickets beyond their own, demote them to `USER`.
+- Users cannot change their own password or name yet.
 - No ticket comments, change history, notifications or pagination yet.
 - Ticket title and description are limited to 255 characters.

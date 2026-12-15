@@ -1,5 +1,6 @@
 package it_service_desk_api;
 
+import com.jayway.jsonpath.JsonPath;
 import it_service_desk_api.entities.Users;
 import it_service_desk_api.entities.enums.Roles;
 import it_service_desk_api.repositories.TicketsRepository;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -39,15 +41,18 @@ class TicketFlowTests {
 	private UsersRepository usersRepository;
 	@Autowired
 	private TicketsRepository ticketsRepository;
+	@Autowired
+	private PasswordEncoder passwordEncoder;
 
 	private Long techId;
+	private Long adminId;
 
 	@BeforeEach
 	void createUsers() {
 		save("owner@example.com", Roles.USER);
 		save("other@example.com", Roles.USER);
 		techId = save("tech@example.com", Roles.TECHNICIAN);
-		save("admin@example.com", Roles.ADMIN);
+		adminId = save("admin@example.com", Roles.ADMIN);
 	}
 
 	@AfterEach
@@ -101,6 +106,36 @@ class TicketFlowTests {
 			mockMvc.perform(get(file)).andExpect(status().isOk());
 		}
 		mockMvc.perform(get("/tickets")).andExpect(status().isUnauthorized());
+	}
+
+	// Uses a real login token (not the mocked jwt()) to prove roles are read from the database per request.
+	@Test
+	void roleChangesApplyImmediatelyToExistingTokens() throws Exception {
+		Long bossId = usersRepository.save(
+				new Users("Boss", "boss@example.com", passwordEncoder.encode("bossPass123"), Roles.ADMIN)).getId();
+		String login = mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"email\":\"boss@example.com\",\"password\":\"bossPass123\"}"))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		String bearer = "Bearer " + JsonPath.read(login, "$.accessToken");
+
+		mockMvc.perform(get("/admin/users").header("Authorization", bearer)).andExpect(status().isOk());
+
+		mockMvc.perform(put("/admin/users/" + bossId + "/role").with(as("admin@example.com", "ADMIN"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"USER\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.role").value("USER"));
+
+		// The same, still unexpired token has lost admin access.
+		mockMvc.perform(get("/admin/users").header("Authorization", bearer)).andExpect(status().isForbidden());
+
+		// Admins cannot change their own role, and non-admins cannot change anyone's.
+		mockMvc.perform(put("/admin/users/" + adminId + "/role").with(as("admin@example.com", "ADMIN"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"USER\"}"))
+				.andExpect(status().isBadRequest());
+		mockMvc.perform(put("/admin/users/" + bossId + "/role").with(as("tech@example.com", "TECHNICIAN"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"ADMIN\"}"))
+				.andExpect(status().isForbidden());
 	}
 
 	private Long save(String email, Roles role) {
