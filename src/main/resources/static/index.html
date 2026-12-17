@@ -9,19 +9,26 @@
 </head>
 <body>
   <header class="topbar">
-    <strong class="brand">IT Service Desk</strong>
-    <div id="session" class="session" hidden>
-      <span id="user-name"></span>
-      <span id="user-role" class="badge"></span>
-      <button id="edit-name" class="btn-ghost" type="button">Alterar nome</button>
-      <button id="edit-password" class="btn-ghost" type="button">Alterar senha</button>
-      <button id="logout" class="btn-ghost" type="button">Sair</button>
-    </div>
+    <strong class="brand"><span class="logo" aria-hidden="true">IT</span>Service Desk</strong>
+    <!-- Account menu: a native <details> so it opens with mouse, touch and keyboard without extra code -->
+    <details id="session" class="menu" hidden>
+      <summary>
+        <span id="user-name"></span>
+        <span id="user-role" class="badge"></span>
+      </summary>
+      <div class="menu-list">
+        <button id="edit-name" class="btn-ghost" type="button">Alterar nome</button>
+        <button id="edit-password" class="btn-ghost" type="button">Alterar senha</button>
+        <button id="logout" class="btn-ghost" type="button">Sair</button>
+      </div>
+    </details>
   </header>
 
   <main>
     <!-- Login and self-registration (always creates a USER account) -->
     <section id="auth-view" class="card auth-card">
+      <h1>Central de chamados</h1>
+      <p class="subtitle">Abra e acompanhe seus pedidos de suporte de TI.</p>
       <div class="tabs">
         <button class="tab active" type="button" data-auth-tab="login">Entrar</button>
         <button class="tab" type="button" data-auth-tab="register">Criar conta</button>

@@ -159,6 +159,11 @@ onSubmit($('register-form'), async (data) => {
 
 $('logout').addEventListener('click', logout);
 
+// The account menu closes after picking an item or clicking anywhere else.
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('summary')) $('session').open = false;
+});
+
 $('edit-name').addEventListener('click', () => {
   $('name-form').elements.name.value = session.user.name;
   $('name-dialog').showModal();
@@ -356,10 +361,13 @@ function renderDetail(t) {
 async function loadComments(ticketId) {
   try {
     const comments = await api(`/tickets/${ticketId}/comments`);
-    $('comments').replaceChildren(...(comments.length ? comments.map((c) => el('li', {},
+    // Chat layout: your own messages sit on the right, and the list opens at the newest one.
+    const list = $('comments');
+    list.replaceChildren(...(comments.length ? comments.map((c) => el('li', { className: c.authorId === session.user.id ? 'mine' : '' },
       el('small', { textContent: `${c.authorName} (${LABELS.role[c.authorRole]}) · ${formatDate(c.createdDateTime)}` }),
       el('p', { textContent: c.text }),
     )) : [el('li', { className: 'empty', textContent: 'Nenhum comentário ainda.' })]));
+    list.scrollTop = list.scrollHeight;
   } catch (error) {
     toast(error.message, 'error');
   }
@@ -404,7 +412,7 @@ function renderUsers() {
         onclick: () => toggleDisabled(u),
       }),
       el('button', {
-        className: 'btn-secondary',
+        className: 'btn-danger',
         type: 'button',
         textContent: 'Excluir',
         ariaLabel: `Excluir ${u.name}`,

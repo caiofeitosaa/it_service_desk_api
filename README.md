@@ -125,9 +125,9 @@ Good to know:
 ### Everyone
 
 - **Sign up**: on the home page, open the **Criar conta** (Create account) tab. You are logged in right away as a `USER`.
-- **Log in / log out**: use the **Entrar** (Log in) tab and the **Sair** (Log out) button. The session lasts one hour, or until the browser tab is closed. When it expires you are sent back to the login page.
-- **Change your name**: click **Alterar nome** (Change name) at the top of the page, type the new name and click **Salvar** (Save). Tickets show the new name right away. Your email cannot be changed.
-- **Change your password**: click **Alterar senha** (Change password), enter your current password and the new one (8 to 72 characters) and click **Salvar**. Wrong guesses of the current password count against the login rate limit.
+- **Log in / log out**: use the **Entrar** (Log in) tab and **Sair** (Log out) in the account menu (your name, top right). The session lasts one hour, or until the browser tab is closed. When it expires you are sent back to the login page.
+- **Change your name**: in the account menu, click **Alterar nome** (Change name), type the new name and click **Salvar** (Save). Tickets show the new name right away. Your email cannot be changed.
+- **Change your password**: in the account menu, click **Alterar senha** (Change password), enter your current password and the new one (8 to 72 characters) and click **Salvar**. Wrong guesses of the current password count against the login rate limit.
 - **Comments**: at the bottom of a ticket's details, type in the **Comentários** (Comments) box and click **Comentar** (Comment). The requester, technicians and admins see the same conversation, each message with its author, role and time. Comments cannot be edited or deleted. Use them for details that do not fit the 255-character description.
 
 ### Users: opening and following tickets
