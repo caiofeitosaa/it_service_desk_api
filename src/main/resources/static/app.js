@@ -176,6 +176,19 @@ onSubmit($('name-form'), async (data) => {
   toast('Nome atualizado.');
 });
 
+$('edit-password').addEventListener('click', () => $('password-dialog').showModal());
+
+onSubmit($('password-form'), async (data) => {
+  await api('/users/me/password', {
+    method: 'PUT',
+    body: data,
+    errors: { 400: 'Senha atual incorreta ou nova senha inválida.' },
+  });
+  $('password-form').reset();
+  $('password-dialog').close();
+  toast('Senha alterada.');
+});
+
 // ---------- Views ----------
 
 function render() {
@@ -299,7 +312,7 @@ function renderDetail(t) {
       }));
     }
 
-    const staff = users.filter((u) => u.role !== 'USER' && u.id !== t.technicianId);
+    const staff = users.filter((u) => u.role !== 'USER' && !u.disabled && u.id !== t.technicianId);
     if (isAdmin && staff.length) {
       const select = el('select', { ariaLabel: 'Técnico' },
         ...staff.map((u) => el('option', { value: u.id, textContent: `${u.name} (${LABELS.role[u.role]})` })));
@@ -325,7 +338,31 @@ function renderDetail(t) {
   }
 
   if (actions.children.length) parts.push(el('h3', { textContent: 'Ações' }), actions);
+
+  const text = el('textarea', { name: 'text', required: true, maxLength: 2000, ariaLabel: 'Novo comentário', placeholder: 'Escreva um comentário…' });
+  const form = el('form', { className: 'actions' }, text,
+    el('button', { className: 'btn-primary', type: 'submit', textContent: 'Comentar' }));
+  onSubmit(form, async (data) => {
+    await api(`/tickets/${t.id}/comments`, { method: 'POST', body: data });
+    form.reset();
+    await loadComments(t.id);
+  });
+  parts.push(el('h3', { textContent: 'Comentários' }), el('ul', { id: 'comments', className: 'comments' }), form);
+
   $('detail').replaceChildren(...parts);
+  loadComments(t.id);
+}
+
+async function loadComments(ticketId) {
+  try {
+    const comments = await api(`/tickets/${ticketId}/comments`);
+    $('comments').replaceChildren(...(comments.length ? comments.map((c) => el('li', {},
+      el('small', { textContent: `${c.authorName} (${LABELS.role[c.authorRole]}) · ${formatDate(c.createdDateTime)}` }),
+      el('p', { textContent: c.text }),
+    )) : [el('li', { className: 'empty', textContent: 'Nenhum comentário ainda.' })]));
+  } catch (error) {
+    toast(error.message, 'error');
+  }
 }
 
 async function updateTicket(id, action, body, message) {
@@ -354,27 +391,50 @@ async function loadUsers() {
 // Other accounts get a role selector; your own role is shown read-only (the API blocks changing it).
 function renderUsers() {
   const me = session.user;
-  $('user-rows').replaceChildren(...users.map((u) => el('tr', {},
-    el('td', { textContent: u.name }),
+  $('user-rows').replaceChildren(...users.map((u) => el('tr', { className: u.disabled ? 'disabled' : '' },
+    el('td', { textContent: u.disabled ? `${u.name} (desativado)` : u.name }),
     el('td', { textContent: u.email }),
     el('td', {}, u.id === me.id ? badge('role', u.role) : roleSelect(u)),
-    el('td', {}, u.id === me.id ? null : el('button', {
-      className: 'btn-secondary',
-      type: 'button',
-      textContent: 'Excluir',
-      ariaLabel: `Excluir ${u.name}`,
-      onclick: () => deleteUser(u),
-    })),
+    el('td', {}, u.id === me.id ? null : el('div', { className: 'inline' },
+      el('button', {
+        className: 'btn-secondary',
+        type: 'button',
+        textContent: u.disabled ? 'Reativar' : 'Desativar',
+        ariaLabel: `${u.disabled ? 'Reativar' : 'Desativar'} ${u.name}`,
+        onclick: () => toggleDisabled(u),
+      }),
+      el('button', {
+        className: 'btn-secondary',
+        type: 'button',
+        textContent: 'Excluir',
+        ariaLabel: `Excluir ${u.name}`,
+        onclick: () => deleteUser(u),
+      }),
+    )),
   )));
 }
 
-// Accounts that opened tickets are refused by the API (409) so ticket history is kept.
+// Disabling cuts access at once and sends the account's in-progress tickets back to the queue.
+async function toggleDisabled(user) {
+  const disabled = !user.disabled;
+  if (disabled && !confirm(`Desativar a conta de ${user.name}? Os chamados atribuídos a ela voltam para a fila.`)) return;
+  try {
+    const updated = await api(`/admin/users/${user.id}/disabled`, { method: 'PUT', body: { disabled } });
+    users = users.map((u) => (u.id === updated.id ? updated : u));
+    renderUsers();
+    toast(`${updated.name} ${disabled ? 'desativado' : 'reativado'}.`);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+// Accounts with ticket history are refused by the API (409) so it is kept; they can be disabled instead.
 async function deleteUser(user) {
   if (!confirm(`Excluir a conta de ${user.name} (${user.email})? Esta ação não pode ser desfeita.`)) return;
   try {
     await api(`/admin/users/${user.id}`, {
       method: 'DELETE',
-      errors: { 409: 'Este usuário abriu chamados e não pode ser excluído.' },
+      errors: { 409: 'Este usuário tem histórico de chamados e não pode ser excluído. Desative a conta.' },
     });
     users = users.filter((u) => u.id !== user.id);
     renderUsers();

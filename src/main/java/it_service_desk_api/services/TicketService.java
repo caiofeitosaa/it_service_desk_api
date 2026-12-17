@@ -1,11 +1,14 @@
 package it_service_desk_api.services;
 
 import it_service_desk_api.dtos.tickets_dtos.requests.NewTicketRequest;
+import it_service_desk_api.dtos.tickets_dtos.responses.CommentResponse;
 import it_service_desk_api.dtos.tickets_dtos.responses.TicketResponse;
+import it_service_desk_api.entities.TicketComments;
 import it_service_desk_api.entities.Tickets;
 import it_service_desk_api.entities.Users;
 import it_service_desk_api.entities.enums.Roles;
 import it_service_desk_api.entities.enums.TicketStatus;
+import it_service_desk_api.repositories.TicketCommentsRepository;
 import it_service_desk_api.repositories.TicketsRepository;
 import it_service_desk_api.repositories.UsersRepository;
 import org.springframework.http.HttpStatus;
@@ -20,10 +23,16 @@ public class TicketService {
 
     private final TicketsRepository ticketsRepository;
     private final UsersRepository usersRepository;
+    private final TicketCommentsRepository commentsRepository;
 
-    public TicketService(TicketsRepository ticketsRepository, UsersRepository usersRepository) {
+    public TicketService(
+            TicketsRepository ticketsRepository,
+            UsersRepository usersRepository,
+            TicketCommentsRepository commentsRepository
+    ) {
         this.ticketsRepository = ticketsRepository;
         this.usersRepository = usersRepository;
+        this.commentsRepository = commentsRepository;
     } // end of constructor
 
     // The requester comes from the token, and every new ticket starts OPEN and unassigned.
@@ -52,15 +61,31 @@ public class TicketService {
     } // end of list method
 
     public TicketResponse get(Long id, String email) {
-        Users user = currentUser(email);
-        Tickets ticket = findTicket(id);
+        return TicketResponse.response(visibleTicket(id, currentUser(email)));
+    } // end of get method
 
-        // A 404 (not 403) keeps other users from discovering which ticket ids exist.
+    public List<CommentResponse> comments(Long id, String email) {
+        Tickets ticket = visibleTicket(id, currentUser(email));
+        return commentsRepository.findByTicketIdOrderByIdAsc(ticket.getId()).stream()
+                .map(CommentResponse::response).toList();
+    } // end of comments method
+
+    // The requester and the support team talk on the ticket; closed tickets can still be commented on.
+    public CommentResponse addComment(Long id, String text, String email) {
+        Users author = currentUser(email);
+        Tickets ticket = visibleTicket(id, author);
+        return CommentResponse.response(
+                commentsRepository.save(new TicketComments(ticket, author, text.trim(), LocalDateTime.now())));
+    } // end of addComment method
+
+    // Regular users only reach their own tickets. A 404 (not 403) keeps them from discovering which ids exist.
+    private Tickets visibleTicket(Long id, Users user) {
+        Tickets ticket = findTicket(id);
         if (user.getRole() == Roles.USER && !ticket.getRequester().getId().equals(user.getId())) {
             throw notFound();
         }
-        return TicketResponse.response(ticket);
-    } // end of get method
+        return ticket;
+    } // end of visibleTicket method
 
     // Technicians can only take a ticket for themselves; admins can assign any technician.
     public TicketResponse assign(Long id, Long technicianId, String email) {
@@ -77,8 +102,8 @@ public class TicketService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins can assign other users");
         }
 
-        if (technician.getRole() == Roles.USER) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Assignee must be a technician or admin");
+        if (technician.getRole() == Roles.USER || technician.isDisabled()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Assignee must be an active technician or admin");
         }
         if (ticket.getStatus() == TicketStatus.CLOSED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Closed tickets cannot be assigned");

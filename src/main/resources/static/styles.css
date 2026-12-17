@@ -163,6 +163,10 @@ dd { margin: 0; }
 .actions { display: grid; gap: 10px; }
 .inline { display: flex; gap: 8px; }
 .inline select { flex: 1; }
+.comments { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; max-height: 240px; overflow-y: auto; }
+.comments li { padding: 8px 12px; background: var(--bg); border-radius: 8px; }
+.comments p { margin: 4px 0 0; white-space: pre-wrap; }
+tr.disabled td { color: var(--muted); }
 
 /* ---------- Toast ---------- */
 .toast {

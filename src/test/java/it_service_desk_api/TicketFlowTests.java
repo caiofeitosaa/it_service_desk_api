@@ -3,6 +3,7 @@ package it_service_desk_api;
 import com.jayway.jsonpath.JsonPath;
 import it_service_desk_api.entities.Users;
 import it_service_desk_api.entities.enums.Roles;
+import it_service_desk_api.repositories.TicketCommentsRepository;
 import it_service_desk_api.repositories.TicketsRepository;
 import it_service_desk_api.repositories.UsersRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +44,8 @@ class TicketFlowTests {
 	@Autowired
 	private TicketsRepository ticketsRepository;
 	@Autowired
+	private TicketCommentsRepository commentsRepository;
+	@Autowired
 	private PasswordEncoder passwordEncoder;
 
 	private Long techId;
@@ -58,6 +61,7 @@ class TicketFlowTests {
 
 	@AfterEach
 	void cleanUp() {
+		commentsRepository.deleteAll();
 		ticketsRepository.deleteAll();
 		usersRepository.deleteAll();
 	}
@@ -189,6 +193,106 @@ class TicketFlowTests {
 				.andExpect(status().isBadRequest());
 		mockMvc.perform(put("/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Anon\"}"))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void requesterAndStaffTalkThroughComments() throws Exception {
+		Long ticketId = openTicket("owner@example.com");
+		String path = "/tickets/" + ticketId + "/comments";
+
+		mockMvc.perform(post(path).with(as("owner@example.com", "USER"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"  Still broken  \"}"))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.text").value("Still broken"))
+				.andExpect(jsonPath("$.authorRole").value("USER"));
+		mockMvc.perform(post(path).with(as("tech@example.com", "TECHNICIAN"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"On my way\"}"))
+				.andExpect(status().isCreated());
+
+		mockMvc.perform(get(path).with(as("owner@example.com", "USER")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].text").value("Still broken"))
+				.andExpect(jsonPath("$[1].text").value("On my way"));
+
+		// Someone else's ticket stays invisible, and blank comments are rejected.
+		mockMvc.perform(get(path).with(as("other@example.com", "USER"))).andExpect(status().isNotFound());
+		mockMvc.perform(post(path).with(as("other@example.com", "USER"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Hi\"}"))
+				.andExpect(status().isNotFound());
+		mockMvc.perform(post(path).with(as("owner@example.com", "USER"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"  \"}"))
+				.andExpect(status().isBadRequest());
+
+		// A technician who commented has history, so the account must be disabled instead of deleted.
+		mockMvc.perform(delete("/admin/users/" + techId).with(as("admin@example.com", "ADMIN")))
+				.andExpect(status().isConflict());
+	}
+
+	@Test
+	void disabledAccountsLoseAccessAndTheirTickets() throws Exception {
+		Long workerId = usersRepository.save(
+				new Users("Worker", "worker@example.com", passwordEncoder.encode("workerPass123"), Roles.TECHNICIAN)).getId();
+		String bearer = login("worker@example.com", "workerPass123");
+		Long ticketId = openTicket("owner@example.com");
+		mockMvc.perform(put("/tickets/" + ticketId + "/assign").header("Authorization", bearer))
+				.andExpect(status().isOk());
+
+		String disable = "{\"disabled\":true}";
+		mockMvc.perform(put("/admin/users/" + workerId + "/disabled").with(as("tech@example.com", "TECHNICIAN"))
+						.contentType(MediaType.APPLICATION_JSON).content(disable))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(put("/admin/users/" + adminId + "/disabled").with(as("admin@example.com", "ADMIN"))
+						.contentType(MediaType.APPLICATION_JSON).content(disable))
+				.andExpect(status().isBadRequest());
+		mockMvc.perform(put("/admin/users/" + workerId + "/disabled").with(as("admin@example.com", "ADMIN"))
+						.contentType(MediaType.APPLICATION_JSON).content(disable))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.disabled").value(true));
+
+		// The unexpired token and new logins are refused, and the ticket went back to the queue.
+		mockMvc.perform(get("/tickets").header("Authorization", bearer)).andExpect(status().isUnauthorized());
+		mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"email\":\"worker@example.com\",\"password\":\"workerPass123\"}"))
+				.andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/tickets/" + ticketId).with(as("owner@example.com", "USER")))
+				.andExpect(jsonPath("$.status").value("OPEN"))
+				.andExpect(jsonPath("$.technicianId").doesNotExist());
+		mockMvc.perform(put("/tickets/" + ticketId + "/assign").with(as("admin@example.com", "ADMIN"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"technicianId\":" + workerId + "}"))
+				.andExpect(status().isBadRequest());
+
+		mockMvc.perform(put("/admin/users/" + workerId + "/disabled").with(as("admin@example.com", "ADMIN"))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"disabled\":false}"))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/tickets").header("Authorization", bearer)).andExpect(status().isOk());
+	}
+
+	@Test
+	void everyoneCanChangeOwnPassword() throws Exception {
+		usersRepository.save(new Users("Pat", "pat@example.com", passwordEncoder.encode("oldPass123"), Roles.USER));
+		String bearer = login("pat@example.com", "oldPass123");
+
+		mockMvc.perform(put("/users/me/password").header("Authorization", bearer)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"currentPassword\":\"wrongPass1\",\"newPassword\":\"newPass1234\"}"))
+				.andExpect(status().isBadRequest());
+		mockMvc.perform(put("/users/me/password").header("Authorization", bearer)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"currentPassword\":\"oldPass123\",\"newPassword\":\"newPass1234\"}"))
+				.andExpect(status().isNoContent());
+
+		login("pat@example.com", "newPass1234");
+		mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"email\":\"pat@example.com\",\"password\":\"oldPass123\"}"))
+				.andExpect(status().isUnauthorized());
+	}
+
+	private String login(String email, String password) throws Exception {
+		String body = mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		return "Bearer " + JsonPath.read(body, "$.accessToken");
 	}
 
 	private Long openTicket(String email) throws Exception {

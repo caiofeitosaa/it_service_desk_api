@@ -1,8 +1,10 @@
 package it_service_desk_api.controllers;
 
 import it_service_desk_api.dtos.tickets_dtos.requests.AssignTicketRequest;
+import it_service_desk_api.dtos.tickets_dtos.requests.NewCommentRequest;
 import it_service_desk_api.dtos.tickets_dtos.requests.NewTicketRequest;
 import it_service_desk_api.dtos.tickets_dtos.requests.UpdateTicketStatusRequest;
+import it_service_desk_api.dtos.tickets_dtos.responses.CommentResponse;
 import it_service_desk_api.dtos.tickets_dtos.responses.TicketResponse;
 import it_service_desk_api.services.TicketService;
 import jakarta.validation.Valid;
@@ -64,4 +66,20 @@ public class TicketController {
     ) {
         return ticketService.updateStatus(id, request.status(), authentication.getName());
     } // end of updateStatus method
+
+    // Comments are visible to, and can be written by, whoever can see the ticket.
+    @GetMapping("/{id}/comments")
+    public List<CommentResponse> comments(@PathVariable Long id, Authentication authentication) {
+        return ticketService.comments(id, authentication.getName());
+    } // end of comments method
+
+    @PostMapping("/{id}/comments")
+    public ResponseEntity<CommentResponse> addComment(
+            @PathVariable Long id,
+            @Valid @RequestBody NewCommentRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ticketService.addComment(id, request.text(), authentication.getName()));
+    } // end of addComment method
 } // end of class body

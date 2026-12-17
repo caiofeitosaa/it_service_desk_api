@@ -30,6 +30,11 @@ public class Users {
     @Column (nullable = false)
     private Roles role;
 
+    // Disabled accounts keep their history but cannot log in or use tokens they already have.
+    // "disabled" (not "enabled") so ddl-auto fills existing rows with false, keeping them active.
+    @Column (nullable = false)
+    private boolean disabled;
+
     public Users (String name, String email, String password, Roles role) {
         this.name = name;
         this.email = email;

@@ -1,6 +1,7 @@
 package it_service_desk_api.controllers;
 
 import it_service_desk_api.dtos.users_dtos.requests.NewAdminRequest;
+import it_service_desk_api.dtos.users_dtos.requests.UpdateDisabledRequest;
 import it_service_desk_api.dtos.users_dtos.requests.UpdateRoleRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -53,6 +54,16 @@ public class AdminController {
     ) {
         return authService.changeRole(id, request.role(), authentication.getName());
     } // end of changeRole method
+
+    // Disables or re-enables another account; a disabled account cannot log in or use its tokens.
+    @PutMapping("/{id}/disabled")
+    public UserResponse setDisabled(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateDisabledRequest request,
+            Authentication authentication
+    ) {
+        return authService.setDisabled(id, request.disabled(), authentication.getName());
+    } // end of setDisabled method
 
     // Deletes another account; see AuthService.deleteUser for what happens to its tickets.
     @DeleteMapping("/{id}")

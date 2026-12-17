@@ -8,6 +8,7 @@ import it_service_desk_api.dtos.users_dtos.responses.UserResponse;
 import it_service_desk_api.entities.Users;
 import it_service_desk_api.entities.enums.Roles;
 import it_service_desk_api.entities.enums.TicketStatus;
+import it_service_desk_api.repositories.TicketCommentsRepository;
 import it_service_desk_api.repositories.TicketsRepository;
 import it_service_desk_api.repositories.UsersRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,6 +39,7 @@ public class AuthService {
 
     private final UsersRepository usersRepository;
     private final TicketsRepository ticketsRepository;
+    private final TicketCommentsRepository commentsRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtEncoder jwtEncoder;
@@ -46,6 +48,7 @@ public class AuthService {
     public AuthService(
             UsersRepository usersRepository,
             TicketsRepository ticketsRepository,
+            TicketCommentsRepository commentsRepository,
             PasswordEncoder passwordEncoder,
             AuthenticationManager authenticationManager,
             JwtEncoder jwtEncoder,
@@ -53,6 +56,7 @@ public class AuthService {
     ) {
         this.usersRepository = usersRepository;
         this.ticketsRepository = ticketsRepository;
+        this.commentsRepository = commentsRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.jwtEncoder = jwtEncoder;
@@ -82,8 +86,8 @@ public class AuthService {
         return UserResponse.response(usersRepository.save(user));
     } // end of changeRole method
 
-    // Admins delete accounts. Tickets an account opened are history, so deleting it is refused rather than
-    // erasing them; tickets assigned to it are unassigned, and the in-progress ones go back to OPEN.
+    // Admins delete accounts. Tickets an account opened and comments it wrote are history, so deleting it is
+    // refused rather than erasing them (disable it instead); tickets assigned to it go back to the queue.
     @Transactional
     public void deleteUser(Long userId, String actorEmail) {
         Users user = findUser(userId);
@@ -91,33 +95,80 @@ public class AuthService {
         if (user.getEmail().equals(actorEmail)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admins cannot delete their own account");
         }
-        if (ticketsRepository.existsByRequesterId(userId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "User has opened tickets and cannot be deleted");
+        if (ticketsRepository.existsByRequesterId(userId) || commentsRepository.existsByAuthorId(userId)) {
+            throw historyConflict(null);
         }
 
+        releaseAssignedTickets(userId);
+
+        try {
+            usersRepository.delete(user);
+            usersRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            // The user opened a ticket or commented between the check above and the delete.
+            throw historyConflict(exception);
+        }
+    } // end of deleteUser method
+
+    // Admins disable an account to cut its access while keeping its history; it can be re-enabled later.
+    @Transactional
+    public UserResponse setDisabled(Long userId, boolean disabled, String actorEmail) {
+        Users user = findUser(userId);
+
+        if (user.getEmail().equals(actorEmail)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admins cannot disable their own account");
+        }
+        if (disabled) {
+            releaseAssignedTickets(userId);
+        }
+
+        user.setDisabled(disabled);
+        return UserResponse.response(usersRepository.save(user));
+    } // end of setDisabled method
+
+    // Every role can rename itself; tickets show the new name because they reference the account.
+    public UserResponse changeName(String email, String name) {
+        Users user = currentUser(email);
+        user.setName(name.trim());
+        return UserResponse.response(usersRepository.save(user));
+    } // end of changeName method
+
+    // Every role can change its own password after proving it knows the current one.
+    // shortcut: tokens issued before the change stay valid until they expire (1 hour); store a
+    // "password changed at" time and reject older tokens if that window matters.
+    public void changePassword(String email, String currentPassword, String newPassword) {
+        Users user = currentUser(email);
+
+        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+        }
+        if (newPassword.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_PASSWORD_BYTES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must not exceed 72 UTF-8 bytes");
+        }
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        usersRepository.save(user);
+    } // end of changePassword method
+
+    // Tickets held by an account that leaves are unassigned, and the in-progress ones go back to OPEN.
+    private void releaseAssignedTickets(Long userId) {
         ticketsRepository.findByTechnicianId(userId).forEach(ticket -> {
             ticket.setTechnician(null);
             if (ticket.getStatus() == TicketStatus.IN_PROGRESS) {
                 ticket.setStatus(TicketStatus.OPEN);
             }
         });
+    } // end of releaseAssignedTickets method
 
-        try {
-            usersRepository.delete(user);
-            usersRepository.flush();
-        } catch (DataIntegrityViolationException exception) {
-            // The user opened a ticket between the check above and the delete.
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "User has opened tickets and cannot be deleted", exception);
-        }
-    } // end of deleteUser method
+    private static ResponseStatusException historyConflict(Exception cause) {
+        return new ResponseStatusException(HttpStatus.CONFLICT,
+                "User has ticket history and cannot be deleted; disable the account instead", cause);
+    } // end of historyConflict method
 
-    // Every role can rename itself; tickets show the new name because they reference the account.
-    public UserResponse changeName(String email, String name) {
-        Users user = usersRepository.findByEmail(email)
+    private Users currentUser(String email) {
+        return usersRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User no longer exists"));
-        user.setName(name.trim());
-        return UserResponse.response(usersRepository.save(user));
-    } // end of changeName method
+    } // end of currentUser method
 
     private Users findUser(Long userId) {
         return usersRepository.findById(userId)

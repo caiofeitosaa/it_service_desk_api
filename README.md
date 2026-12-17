@@ -18,9 +18,9 @@ An IT help desk system: users open tickets, technicians handle them, and adminis
 |---|---|
 | `USER` | Open tickets and follow only their own tickets. |
 | `TECHNICIAN` | See every ticket, take a ticket, and change the status of tickets assigned to them. |
-| `ADMIN` | Everything a technician can do, plus assign tickets to any technician, change any ticket's status, create users with any role, change roles and delete accounts. |
+| `ADMIN` | Everything a technician can do, plus assign tickets to any technician, change any ticket's status, create users with any role, change roles, disable and delete accounts. |
 
-Every role can change its own name.
+Every role can change its own name and password, and comment on the tickets it can see.
 
 Anyone who signs up on the login page becomes a `USER`. Only an admin can create technicians and admins, or promote an existing user to one of those roles.
 
@@ -96,6 +96,19 @@ Good to know:
 - Your own row shows your role without a selector: admins cannot change their own role. This guarantees there is always at least one admin. To step down, ask another admin to change your role.
 - Demoting a technician does not unassign their tickets. Reassign those tickets with **Atribuir** (see [Admins: distributing work](#admins-distributing-work)).
 
+### Disable an account
+
+Use this when someone leaves, or to cut access while keeping their tickets and comments.
+
+1. Find the person in the table and click **Desativar** (Disable) on their row, then confirm.
+2. Their login is refused, and tokens they already have stop working on the next request. The row shows "(desativado)".
+3. To give access back, click **Reativar** (Re-enable). Their password is unchanged.
+
+Good to know:
+
+- Tickets assigned to the disabled account become unassigned, and those **Em andamento** go back to **Aberto**. Disabled accounts cannot be assigned tickets.
+- Your own row has no **Desativar** button: admins cannot disable their own account.
+
 ### Delete an account
 
 1. Find the person in the table and click **Excluir** (Delete) on their row.
@@ -103,7 +116,7 @@ Good to know:
 
 Good to know:
 
-- Accounts that **opened tickets cannot be deleted** (the API answers `409`), so the ticket history is never lost. To cut such a person's access to other tickets, demote them to **Usuário**.
+- Accounts that **opened tickets or wrote comments cannot be deleted** (the API answers `409`), so the ticket history is never lost. Disable them instead.
 - Tickets assigned to the deleted account become unassigned, and those **Em andamento** (In progress) go back to **Aberto** (Open). Closed tickets stay closed.
 - Your own row has no **Excluir** button: admins cannot delete their own account.
 
@@ -114,6 +127,8 @@ Good to know:
 - **Sign up**: on the home page, open the **Criar conta** (Create account) tab. You are logged in right away as a `USER`.
 - **Log in / log out**: use the **Entrar** (Log in) tab and the **Sair** (Log out) button. The session lasts one hour, or until the browser tab is closed. When it expires you are sent back to the login page.
 - **Change your name**: click **Alterar nome** (Change name) at the top of the page, type the new name and click **Salvar** (Save). Tickets show the new name right away. Your email cannot be changed.
+- **Change your password**: click **Alterar senha** (Change password), enter your current password and the new one (8 to 72 characters) and click **Salvar**. Wrong guesses of the current password count against the login rate limit.
+- **Comments**: at the bottom of a ticket's details, type in the **Comentários** (Comments) box and click **Comentar** (Comment). The requester, technicians and admins see the same conversation, each message with its author, role and time. Comments cannot be edited or deleted. Use them for details that do not fit the 255-character description.
 
 ### Users: opening and following tickets
 
@@ -153,21 +168,25 @@ All routes except sign-up and login require the header `Authorization: Bearer <a
 | `POST /admin/users` | `name`, `email`, `password`, `role` | `ADMIN` |
 | `GET /admin/users` | none | `ADMIN` |
 | `PUT /admin/users/{id}/role` | `role`: `USER`, `TECHNICIAN`, `ADMIN` | `ADMIN` (not on their own account) |
-| `DELETE /admin/users/{id}` | none, returns `204` | `ADMIN` (not on their own account, nor on accounts that opened tickets) |
+| `PUT /admin/users/{id}/disabled` | `disabled`: `true` or `false` | `ADMIN` (not on their own account) |
+| `DELETE /admin/users/{id}` | none, returns `204` | `ADMIN` (not on their own account, nor on accounts with tickets or comments) |
 | `PUT /users/me` | `name` (up to 255 characters) | Any logged-in user, on their own account |
+| `PUT /users/me/password` | `currentPassword`, `newPassword` (8 to 72 characters), returns `204` | Any logged-in user, on their own account |
 | `POST /tickets` | `title`, `description`, `priority` | Any logged-in user |
 | `GET /tickets` | none | Users get their own tickets; technicians and admins get all |
 | `GET /tickets/{id}` | none | The ticket's requester, technicians, admins |
 | `PUT /tickets/{id}/assign` | optional `technicianId` (empty means "assign to me") | `TECHNICIAN`, `ADMIN` (only admins can assign someone else) |
 | `PUT /tickets/{id}/status` | `status`: `OPEN`, `IN_PROGRESS`, `CLOSED` | The assigned technician or `ADMIN` |
+| `GET /tickets/{id}/comments` | none, oldest first | Whoever can see the ticket |
+| `POST /tickets/{id}/comments` | `text` (up to 2000 characters) | Whoever can see the ticket |
 
-Response codes: `400` invalid data or an admin changing their own role or deleting their own account, `401` missing/expired token, deleted account or wrong credentials, `403` not allowed for your role, `404` not found (also returned when a user asks for someone else's ticket), `409` email already registered, ticket already closed, or deleting an account that opened tickets, `429` too many attempts.
+Response codes: `400` invalid data, wrong current password, or an admin changing their own role or disabling/deleting their own account, `401` missing/expired token, deleted or disabled account, or wrong credentials, `403` not allowed for your role, `404` not found (also returned when a user asks for someone else's ticket), `409` email already registered, ticket already closed, or deleting an account with ticket history, `429` too many attempts.
 
 ## Security
 
 - Passwords are stored only as BCrypt hashes (8 to 72 characters).
 - Login tokens are signed JWTs valid for one hour.
-- Permissions are checked against the role stored in the database on every request, not the role written in the token, so role changes apply immediately.
+- Permissions are checked against the role and status stored in the database on every request, not the role written in the token, so role changes and disabled accounts apply immediately.
 - Emails are trimmed and lower-cased, so `Ana@Example.com` and `ana@example.com` are the same account.
 - Rate limits per source address: 10 login attempts per minute and 5 sign-ups per hour (HTTP `429` when exceeded). They can be changed in `src/main/resources/application.properties`.
   The counters live in memory, one set per instance. With several instances or a reverse proxy, also apply limits at the proxy and make sure the application receives the real client address.
@@ -182,7 +201,7 @@ The tests use an in-memory H2 database and a test-only JWT secret, so they need 
 
 ## Limitations
 
-- Accounts that opened tickets cannot be deleted or disabled. To remove such a person's access to tickets beyond their own, demote them to `USER`.
-- Users cannot change their own password or email yet.
-- No ticket comments, change history, notifications or pagination yet.
-- Ticket title and description are limited to 255 characters.
+- Users cannot change their own email.
+- Changing your password does not end sessions already open elsewhere: their tokens stay valid until they expire (at most one hour).
+- No automatic change history (status and assignment changes are not logged), notifications or pagination yet.
+- Ticket title and description are limited to 255 characters; longer details go in comments (up to 2000 characters each).

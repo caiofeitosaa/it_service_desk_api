@@ -55,6 +55,7 @@ public class SecurityConfig {
             return User.withUsername(user.getEmail())
                     .password(user.getPassword())
                     .authorities("ROLE_" + user.getRole().name())
+                    .disabled(user.isDisabled())
                     .build();
         };
     } // end of userDetailsService method
@@ -99,10 +100,11 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, UsersRepository usersRepository) throws Exception {
         // The role is read from the database on every request, not from the token,
-        // so promotions and demotions take effect immediately instead of when the token expires.
+        // so promotions, demotions and disabling take effect immediately instead of when the token expires.
         Converter<Jwt, AbstractAuthenticationToken> authenticationConverter = jwt -> {
             Users user = usersRepository.findByEmail(jwt.getSubject())
-                    .orElseThrow(() -> new BadCredentialsException("User no longer exists"));
+                    .filter(found -> !found.isDisabled())
+                    .orElseThrow(() -> new BadCredentialsException("User no longer exists or is disabled"));
             return new JwtAuthenticationToken(
                     jwt,
                     List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())),
